@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Inbank · Loan Decision Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink:     #0d0e0f;
+    --paper:   #f5f1eb;
+    --cream:   #ede8e0;
+    --accent:  #c8411b;
+    --green:   #1a7a4a;
+    --muted:   #8a8278;
+    --border:  #d4cfc7;
+    --shadow:  rgba(13,14,15,0.10);
+  }
+
+  html, body {
+    min-height: 100vh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+  }
+
+  /* ── Layout ── */
+  .shell {
+    min-height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 2px solid var(--ink);
+    padding: 18px 40px;
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+  }
+  .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+  .tagline {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ── Main ── */
+  main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 0 40px;
+    align-items: start;
+    padding-top: 60px;
+    padding-bottom: 60px;
+  }
+
+  /* ── Left panel ── */
+  .form-panel {
+    padding-right: 60px;
+    border-right: 1.5px solid var(--border);
+  }
+
+  .panel-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 36px;
+    line-height: 1.15;
+    margin-bottom: 8px;
+    letter-spacing: -0.5px;
+  }
+  .panel-title em { color: var(--accent); font-style: italic; }
+  .panel-sub {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 40px;
+    line-height: 1.7;
+  }
+
+  /* ── Fields ── */
+  .field { margin-bottom: 28px; }
+  label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  input, select {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1.5px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    border-radius: 0;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+  input:focus, select:focus { border-color: var(--ink); }
+  input.error, select.error { border-color: var(--accent); }
+
+  .hint {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── Range slider ── */
+  .range-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .range-val {
+    font-size: 13px;
+    font-weight: 500;
+    min-width: 60px;
+    text-align: right;
+  }
+  input[type="range"] {
+    flex: 1;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    height: 4px;
+    accent-color: var(--ink);
+  }
+
+  /* ── Presets ── */
+  .presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .preset-btn {
+    padding: 4px 12px;
+    border: 1.5px solid var(--border);
+    background: transparent;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    color: var(--ink);
+    transition: all 0.15s;
+    border-radius: 0;
+  }
+  .preset-btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  /* ── Submit ── */
+  .submit-btn {
+    width: 100%;
+    padding: 15px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    font-family: 'DM Serif Display', serif;
+    font-size: 16px;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .submit-btn:hover { background: #2a2b2d; }
+  .submit-btn:disabled { background: var(--muted); cursor: not-allowed; }
+  .submit-btn .btn-inner { display: flex; align-items: center; justify-content: center; gap: 10px; }
+
+  /* ── Right panel ── */
+  .result-panel {
+    padding-left: 60px;
+    min-height: 300px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+
+  .result-idle {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .idle-line {
+    height: 20px;
+    background: var(--cream);
+    border-radius: 2px;
+    animation: shimmer 2s infinite;
+  }
+  .idle-line:nth-child(2) { width: 80%; animation-delay: 0.2s; }
+  .idle-line:nth-child(3) { width: 60%; animation-delay: 0.4s; }
+
+  @keyframes shimmer {
+    0%, 100% { opacity: 0.5; }
+    50% { opacity: 1; }
+  }
+
+  /* ── Decision card ── */
+  .decision-card {
+    border: 2px solid var(--ink);
+    padding: 32px;
+    animation: slide-in 0.35s ease;
+  }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .decision-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 500;
+    margin-bottom: 20px;
+  }
+  .badge-approved { background: var(--green); color: #fff; }
+  .badge-declined { background: var(--accent); color: #fff; }
+
+  .decision-amount {
+    font-family: 'DM Serif Display', serif;
+    font-size: 56px;
+    line-height: 1;
+    letter-spacing: -2px;
+    margin-bottom: 4px;
+  }
+  .decision-amount .currency { font-size: 28px; vertical-align: super; margin-right: 4px; }
+  .decision-amount.declined-amt { color: var(--muted); font-size: 32px; }
+
+  .decision-period {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 24px;
+  }
+  .period-change {
+    display: inline-block;
+    background: #fff3cd;
+    border: 1px solid #f0c040;
+    color: #7a5200;
+    font-size: 11px;
+    padding: 2px 8px;
+    margin-left: 8px;
+  }
+
+  .decision-message {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--ink);
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    margin-bottom: 20px;
+  }
+
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+  .score-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    flex: 1;
+  }
+  .score-value {
+    font-size: 18px;
+    font-weight: 500;
+  }
+  .score-bar-wrap {
+    width: 100%;
+    height: 4px;
+    background: var(--cream);
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .score-bar {
+    height: 100%;
+    background: var(--green);
+    transition: width 0.6s ease;
+  }
+
+  .segment-tag {
+    display: inline-block;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    margin-top: 14px;
+  }
+
+  /* ── Error state ── */
+  .api-error {
+    border: 2px solid var(--accent);
+    padding: 20px;
+    font-size: 13px;
+    line-height: 1.7;
+    animation: slide-in 0.3s ease;
+  }
+  .api-error strong { display: block; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+
+  /* ── Loading spinner ── */
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Footer ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 14px 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    main { grid-template-columns: 1fr; padding: 20px; }
+    .form-panel { padding-right: 0; border-right: none; border-bottom: 1.5px solid var(--border); padding-bottom: 40px; margin-bottom: 40px; }
+    .result-panel { padding-left: 0; }
+    header { padding: 14px 20px; }
+    footer { padding: 14px 20px; flex-direction: column; gap: 4px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<header>
+  <div class="logo">in<span>bank</span></div>
+  <div class="tagline">Loan Decision Engine</div>
+</header>
+
+<main>
+  <!-- FORM -->
+  <div class="form-panel">
+    <h1 class="panel-title">Find your<br/><em>best offer</em></h1>
+    <p class="panel-sub">Enter your details below. We'll calculate the maximum<br/>loan amount you qualify for.</p>
+
+    <div class="field">
+      <label>Personal Code</label>
+      <select id="personalCode">
+        <option value="">— Select a test profile —</option>
+        <option value="49002010965">49002010965 · Has existing debt</option>
+        <option value="49002010976">49002010976 · Segment 1 (modifier 100)</option>
+        <option value="49002010987">49002010987 · Segment 2 (modifier 300)</option>
+        <option value="49002010998">49002010998 · Segment 3 (modifier 1000)</option>
+      </select>
+      <p class="hint">In production, this is derived from a national ID registry.</p>
+    </div>
+
+    <div class="field">
+      <label>Requested Loan Amount</label>
+      <div class="range-row">
+        <input type="range" id="amountRange" min="2000" max="10000" step="100" value="4000" />
+        <span class="range-val" id="amountVal">4 000 €</span>
+      </div>
+      <div class="presets">
+        <button class="preset-btn" data-amount="2000">2 000 €</button>
+        <button class="preset-btn" data-amount="4000">4 000 €</button>
+        <button class="preset-btn" data-amount="6000">6 000 €</button>
+        <button class="preset-btn" data-amount="10000">10 000 €</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Loan Period</label>
+      <div class="range-row">
+        <input type="range" id="periodRange" min="12" max="60" step="1" value="24" />
+        <span class="range-val" id="periodVal">24 mo</span>
+      </div>
+      <div class="presets">
+        <button class="preset-btn" data-period="12">12 mo</button>
+        <button class="preset-btn" data-period="24">24 mo</button>
+        <button class="preset-btn" data-period="36">36 mo</button>
+        <button class="preset-btn" data-period="60">60 mo</button>
+      </div>
+    </div>
+
+    <button class="submit-btn" id="submitBtn" onclick="submit()">
+      <span class="btn-inner" id="btnInner">Calculate Decision</span>
+    </button>
+  </div>
+
+  <!-- RESULT -->
+  <div class="result-panel" id="resultPanel">
+    <div class="result-idle">
+      <p style="font-size:11px;text-transform:uppercase;letter-spacing:0.12em;color:var(--muted);margin-bottom:8px;">Awaiting Input</p>
+      <div class="idle-line"></div>
+      <div class="idle-line"></div>
+      <div class="idle-line"></div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>Inbank Decision Engine</span>
+  <span>All data is mocked, No real credit checks are performed</span>
+</footer>
+
+</div>
+
+<script>
+  const API_BASE = "http://localhost:8000";
+
+  // Sliders
+  const amountRange = document.getElementById("amountRange");
+  const periodRange = document.getElementById("periodRange");
+  const amountVal   = document.getElementById("amountVal");
+  const periodVal   = document.getElementById("periodVal");
+
+  amountRange.addEventListener("input", () => {
+    amountVal.textContent = Number(amountRange.value).toLocaleString("et-EE") + " €";
+  });
+  periodRange.addEventListener("input", () => {
+    periodVal.textContent = periodRange.value + " mo";
+  });
+
+  // Preset buttons
+  document.querySelectorAll(".preset-btn[data-amount]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      amountRange.value = btn.dataset.amount;
+      amountVal.textContent = Number(btn.dataset.amount).toLocaleString("et-EE") + " €";
+    });
+  });
+  document.querySelectorAll(".preset-btn[data-period]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      periodRange.value = btn.dataset.period;
+      periodVal.textContent = btn.dataset.period + " mo";
+    });
+  });
+
+  async function submit() {
+    const code   = document.getElementById("personalCode").value;
+    const amount = Number(amountRange.value);
+    const period = Number(periodRange.value);
+
+    if (!code) {
+      showError("Please select a personal code profile.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/loan-decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personal_code: code, loan_amount: amount, loan_period: period }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        showError(err.detail || "Server error. Please try again.");
+        return;
+      }
+
+      const data = await res.json();
+      showResult(data, period);
+    } catch (e) {
+      showError("Could not reach the decision engine API.\nMake sure the backend is running at " + API_BASE);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function setLoading(on) {
+    const btn = document.getElementById("submitBtn");
+    const inner = document.getElementById("btnInner");
+    btn.disabled = on;
+    inner.innerHTML = on
+      ? '<div class="spinner"></div> Evaluating…'
+      : "Calculate Decision";
+  }
+
+  function showError(msg) {
+    document.getElementById("resultPanel").innerHTML = `
+      <div class="api-error">
+        <strong>Error</strong>
+        ${msg.replace(/\n/g, "<br/>")}
+      </div>`;
+  }
+
+  function showResult(d, requestedPeriod) {
+    const periodChanged = d.approved && d.period !== requestedPeriod;
+    const periodTag = periodChanged
+      ? `<span class="period-change">↑ extended from ${requestedPeriod} mo</span>`
+      : "";
+
+    const amountHtml = d.approved
+      ? `<div class="decision-amount"><span class="currency">€</span>${Number(d.amount).toLocaleString("et-EE")}</div>`
+      : `<div class="decision-amount declined-amt">— No offer —</div>`;
+
+    const scoreHtml = d.credit_score !== null ? (() => {
+      const pct = Math.min(d.credit_score / 5 * 100, 100); // scale 0-5 → bar
+      return `
+        <div class="score-row">
+          <div style="flex:1">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="score-label">Credit Score</span>
+              <span class="score-value">${d.credit_score.toFixed(2)}</span>
+            </div>
+            <div class="score-bar-wrap">
+              <div class="score-bar" style="width:${pct}%"></div>
+            </div>
+          </div>
+        </div>`;
+    })() : "";
+
+    document.getElementById("resultPanel").innerHTML = `
+      <div class="decision-card">
+        <div class="decision-badge ${d.approved ? "badge-approved" : "badge-declined"}">
+          ${d.approved ? "✓ Approved" : "✗ Declined"}
+        </div>
+        ${amountHtml}
+        <div class="decision-period">
+          ${d.approved ? `${d.period}-month term` : "—"} ${periodTag}
+        </div>
+        <div class="decision-message">${d.message}</div>
+        ${scoreHtml}
+        <div class="segment-tag">${d.segment.replace("_", " ")}</div>
+      </div>`;
+  }
+</script>
+</body>
+</html>
