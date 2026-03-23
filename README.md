@@ -1,6 +1,6 @@
-# Inbank Loan Decision Engine
+# Inbank Decision Engine
 
-A take-home assignment implementing a loan decision engine with a FastAPI backend and a vanilla HTML/JS frontend.
+This is my solution for the Inbank loan decision engine assignment.
 
 ---
 
@@ -9,42 +9,41 @@ A take-home assignment implementing a loan decision engine with a FastAPI backen
 ```
 inbank-decision-engine/
 ├── backend/
-│   ├── main.py            # FastAPI application — single endpoint + business logic
-│   ├── test_main.py       # Pytest test suite
+│   ├── main.py            # FastAPI app with the single endpoint + all business logic
+│   ├── test_main.py       # All the pytest tests
 │   └── requirements.txt
 └── frontend/
-    └── index.html         # Single-file frontend (no build step required)
+    └── index.html         # Simple single-file frontend (no build tools needed)
 ```
 
 ---
 
-## Running Locally
+## How to Run Locally
 
 ### Backend
 
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-API is now available at `http://localhost:8000`.  
-Interactive docs: `http://localhost:8000/docs`
+The API will be running at `http://localhost:8000`.
 
 ### Frontend
 
-Simply open `frontend/index.html` in your browser.  
-(No build step, no `npm install`, just a file.)
+Just open `frontend/index.html` in your browser. That's it — no npm, no build step, nothing.
 
 ---
 
-## API
+## API Endpoint
 
 ### `POST /api/loan-decision`
 
-**Request body**
+**Request example:**
+
 ```json
 {
   "personal_code": "49002010987",
@@ -53,7 +52,8 @@ Simply open `frontend/index.html` in your browser.
 }
 ```
 
-**Response**
+**Response example:**
+
 ```json
 {
   "approved": true,
@@ -65,91 +65,86 @@ Simply open `frontend/index.html` in your browser.
 }
 ```
 
-**Constraints (validated server-side)**
-| Field | Min | Max |
-|---|---|---|
-| `loan_amount` | 2 000 € | 10 000 € |
-| `loan_period` | 12 months | 60 months |
+---
+
+## Constraints
+
+- `loan_amount`: 2 000 € – 10 000 €
+- `loan_period`: 12 – 60 months
+
+All validation is done on the backend with Pydantic.
 
 ---
 
 ## Test Personal Codes
 
-| Code | Behaviour |
+| Personal Code | Behaviour |
 |---|---|
-| `49002010965` | Has existing debt → always declined |
-| `49002010976` | Segment 1 — credit modifier **100** |
-| `49002010987` | Segment 2 — credit modifier **300** |
-| `49002010998` | Segment 3 — credit modifier **1000** |
+| `49002010965` | Has debt → always declined |
+| `49002010976` | Segment 1 (modifier 100) |
+| `49002010987` | Segment 2 (modifier 300) |
+| `49002010998` | Segment 3 (modifier 1000) |
 
 ---
 
-## Scoring Algorithm
+## Scoring Logic
 
 ```
 credit_score = (credit_modifier / loan_amount) * loan_period
 
-credit_score >= 1  →  approved
-credit_score <  1  →  not approved at this amount/period
+if credit_score >= 1       → approved
+if credit_score < 1        → not approved at this amount/period
 ```
 
-**Maximum approved amount** for a given period is derived directly:
+**Maximum approved amount** = `min(credit_modifier * loan_period, 10_000)`
 
-```
-max_amount = min(credit_modifier × loan_period, 10 000)
-```
-
-If `max_amount < 2 000`, the engine extends the loan period (by 1 month at a time, up to 60) until a valid offer is found. If none exists, the application is declined.
+If the requested amount can't be approved for the chosen period, the engine tries extending the period month by month (up to 60) until it finds a valid offer. If nothing works, the application is declined.
 
 ---
 
-## Running Tests
+## Running the Tests
 
 ```bash
 cd backend
 pytest test_main.py -v
 ```
 
-Test cases cover:
-- Debt scenario (always declined)
-- Segment 1 — low modifier, period extension triggered
-- Segment 2 — mid modifier, standard approval and max cap
-- Segment 3 — high modifier, always hits 10 000 €
-- Input validation (out-of-range amounts and periods)
-- Unknown personal code (404)
+The tests cover:
+
+- Debt rejection
+- Period extension logic (Segment 1)
+- Normal approvals + max amount capping
+- Input validation
+- Unknown personal code handling
 - Health check
 
 ---
 
-## Design Decisions
+## Design Decisions & Thoughts
 
-### Why FastAPI?
-FastAPI gives automatic OpenAPI docs (`/docs`), Pydantic validation at the boundary (so the business logic never sees invalid data), and is fast to iterate on. For a small decision engine this is a natural fit.
+I went with **FastAPI** because it's perfect for this kind of small service — great validation, automatic docs at `/docs`, and super quick to work with.
 
-### Why is `find_best_offer` a formula, not a loop?
-`credit_score >= 1  ↔  modifier × period >= amount`.  
-So the maximum approvable amount is simply `modifier × period`, capped at `MAX_AMOUNT`. This is O(1) instead of scanning amounts in steps — simpler, faster, and exact.
+The **`find_best_offer` function** is just pure math instead of loops because the condition `credit_score >= 1` can be rearranged to `max_amount = modifier * period`. It's cleaner, faster, and exact.
 
-### Period extension strategy
-The spec says "if no suitable amount is found within the selected period, try to find a new suitable period." The implementation increments the period by 1 month, finds the best amount for each, and returns the first valid offer. This ensures the shortest possible term extension is recommended to the customer.
+For the **period extension**, I increment by 1 month at a time and return the shortest possible extension. I think that's the most customer-friendly approach.
 
-### Frontend: vanilla HTML, no framework
-The frontend is a single `index.html` — no `npm`, no bundler, no node_modules. It communicates with the backend via `fetch`. For a demo/take-home this is the fastest path to a working UI reviewers can open with one double-click. A production app would use React/Next.js.
+The **frontend** is deliberately just one `index.html` file with plain JavaScript + fetch. For a take-home task it felt like the right choice — anyone can open it instantly with a double-click.
 
 ---
 
-## Question: What would I improve about the assignment?
+## What I Would Improve
 
-**I would make the scoring algorithm more realistic by introducing risk tiers.**
+If this were a real production feature, I'd make the scoring algorithm more realistic.
 
-The current algorithm (`(modifier / amount) * period >= 1`) is intentionally primitive, but it creates a counter-intuitive result: the engine always recommends the *maximum* possible amount for the longest period, even when the customer asked for less. In real lending, a responsible recommendation considers the customer's affordability (debt-to-income ratio, monthly payment size) not just the credit modifier.
+The current formula always pushes the maximum possible amount, even if the customer asked for much less. In real life, you also need to consider affordability — especially the **monthly payment burden**.
 
-I would improve the assignment by asking candidates to implement a **monthly payment constraint** alongside the credit score:
+I would add a **monthly payment check** on top of the credit score. Something like:
 
 ```
 monthly_payment = amount / period
-max_monthly     = credit_modifier × some_factor
-approved        = credit_score >= 1 AND monthly_payment <= max_monthly
+max_affordable_monthly = credit_modifier * some_factor
+
+approved = (credit_score >= 1) and (monthly_payment <= max_affordable_monthly)
 ```
 
-This forces candidates to think about *two* competing axes (total amount vs. monthly burden), makes the search space genuinely two-dimensional, and produces recommendations that feel more financially meaningful.
+That would create a proper two-dimensional decision space and lead to much more sensible, responsible recommendations.
